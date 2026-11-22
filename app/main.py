@@ -18,6 +18,7 @@ from .data import VALID_INTERVALS, VALID_PERIODS, InsufficientHistory, SymbolNot
 from . import (access, alerts, backtest, decision, elliott, final, gold, intraday, intraday_backtest, intraday_log, price_alerts, profile,
                routine, shariah, valuation)
 from .outlook import build_outlook
+from .overview import overview
 from .patterns import Pattern, analyze
 from .screener import MAX_SYMBOLS, SHOW, _analyze_one, adtv, all_universes, get_universe, rank, scan
 
@@ -212,7 +213,8 @@ def api_analyze(
 
     waves = elliott.count(df["High"].to_numpy(), df["Low"].to_numpy())
     if waves:
-        for lb in waves["labels"]:
+        ch = waves["channel"]
+        for lb in waves["labels"] + (ch["base"] + ch["parallel"] if ch else []):
             lb["index"] = lb.pop("idx")
             lb["time"] = t(lb["index"])
 
@@ -237,6 +239,7 @@ def api_analyze(
         "levels": [asdict(lv) | {"firstTime": t(lv.first), "lastTime": t(lv.last)} for lv in levels],
         "outlook": outlook,
         "elliott": waves,
+        "overview": overview(df, interval, outlook, waves),
         "viewBars": view_bars,
         "halal": shariah.status(profile.load().shariah, resolved) if meta.get("currency") else None,
     }

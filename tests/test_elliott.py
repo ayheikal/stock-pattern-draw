@@ -67,6 +67,39 @@ def test_no_count_on_flat_or_short_data(v):
     assert count(v) is None
 
 
+def test_wave_five_channel_runs_through_two_and_four_parallel_through_three():
+    v = swing(100, 150, 120, 210, 180, 230)
+    e = count(v)
+    assert e["wave"] == "5"
+    ch = e["channel"]
+    assert (ch["anchors"], ch["through"], ch["aimLine"]) == (["2", "4"], "3", "parallel")
+    (i2, p2), (i4, p4) = [(lb["idx"], lb["price"]) for lb in e["labels"] if lb["label"] in ("2", "4")]
+    i3, p3 = next((lb["idx"], lb["price"]) for lb in e["labels"] if lb["label"] == "3")
+    slope, last = (p4 - p2) / (i4 - i2), len(v) - 1
+    assert ch["base"][0] == {"idx": i2, "price": pytest.approx(p2)} and ch["base"][1]["idx"] == last
+    assert ch["aim"] == pytest.approx(p3 + slope * (last - i3), abs=1e-3)               # wave 5 aims at the parallel through 3
+    assert ch["parallel"][1]["price"] == ch["aim"]
+
+
+def test_wave_c_gets_the_zigzag_channel_through_five_and_b():
+    v = swing(100, 150, 120, 210, 180, 240, 200, 225, 190)
+    e = count(v)
+    assert e["wave"] == "C"
+    ch = e["channel"]
+    assert (ch["anchors"], ch["through"], ch["aimLine"]) == (["5", "B"], "A", "parallel")
+    at = {lb["label"]: (lb["idx"], lb["price"]) for lb in e["labels"]}
+    assert [round(at[k][1]) for k in ("5", "A", "B")] == [240, 200, 225]
+    slope, last = (at["B"][1] - at["5"][1]) / (at["B"][0] - at["5"][0]), len(v) - 1
+    assert ch["aim"] == pytest.approx(at["A"][1] + slope * (last - at["A"][0]), abs=1e-3)   # C aims at the parallel through A
+    assert ch["aim"] < at["A"][1]                                                          # below A: the zigzag's C extends past it
+
+
+def test_channel_is_dropped_when_a_line_would_fall_below_zero():
+    pts = [(0, 100.0, "H"), (10, 50.0, "L"), (20, 80.0, "H"), (30, 20.0, "L")]
+    assert elliott.channel(("0", "1", "2", "3"), pts, 30)["aimLine"] == "parallel"
+    assert elliott.channel(("0", "1", "2", "3"), pts, 500) is None                     # 0-2 line runs below zero by then
+
+
 def test_labels_count_from_the_start_of_the_arrays():
     v = np.concatenate([np.full(400, 100.0), swing(100, 150, 120, 190)])
     e = count(v)

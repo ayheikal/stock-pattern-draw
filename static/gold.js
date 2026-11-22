@@ -6,7 +6,7 @@
   const money = (v, d = 0) => (v == null ? "—" : Number(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
   const pct = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
   const tone = (v) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
-  const state = { data: null, unit: "21", months: 12, chart: null, line: null, fibLines: [], ewLines: [] };
+  const state = { data: null, unit: "21", months: 12, chart: null, line: null, fibLines: [], ewLines: [], ewSeries: [] };
   const UNITS = { 24: "1 g of 24k, EGP", 21: "1 g of 21k, EGP", 18: "1 g of 18k, EGP", pound: "Gold pound, EGP", usd: "1 ounce, USD", rate: "USD/EGP" };
 
   function setStatus(msg, isError = false) {
@@ -174,7 +174,16 @@
     const pyFmt = (v) => v.toLocaleString("en-US", Math.abs(v) < 1000 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
     const digits = unit === "rate" ? 2 : 0;
     const text = k === 1 ? e.text : e.text.split(pyFmt(e.target)).join(money(x(e.target), digits)).split(pyFmt(e.invalidation)).join(money(x(e.invalidation), digits));
-    return { ...e, text, target: x(e.target), invalidation: x(e.invalidation), labels: e.labels.map((l) => ({ ...l, price: x(l.price) })) };
+    const pts = (line) => line.map((p) => ({ ...p, price: x(p.price) }));
+    const ch = e.channel && { ...e.channel, aim: x(e.channel.aim), base: pts(e.channel.base), parallel: pts(e.channel.parallel) };
+    return { ...e, text, target: x(e.target), invalidation: x(e.invalidation), labels: pts(e.labels), channel: ch };
+  }
+
+  // The Elliott channel in words: which swings it runs through, what it says, and where its aimed-at line is today.
+  function channelNote(ch, price) {
+    if (!ch) return "";
+    const line = ch.aimLine === "base" ? `the ${ch.anchors.join("-")} line` : "the parallel";
+    return ` Channel ${ch.anchors.join("-")}, parallel through ${ch.through}: ${ch.note}; ${line} is near ${price(ch.aim)} today.`;
   }
 
   const ewName = (l) => (l.label === "new" ? "1" : l.label) + (l.open ? "?" : "");
@@ -194,18 +203,32 @@
       <div class="fib-grid">${cell("Usual target", price(e.target), "where this wave often ends")}
         ${cell("Count wrong past", price(e.invalidation), "a rule of the count breaks there")}
         ${cell("Fit", `${Math.round(e.score * 100)}%`, "how closely the swings match the usual proportions")}</div>
-      <p class="muted small">Swings: ${escapeHtml(path)}. Elliott counts are subjective and get redrawn as new swings form; read this as where the move
+      <p class="muted small">Swings: ${escapeHtml(path)}.${escapeHtml(channelNote(e.channel, price))} Elliott counts are subjective and get redrawn as new swings form; read this as where the move
         probably stands, beside the Fibonacci levels, not as a forecast.</p>`;
   }
 
   function drawElliott() {
     for (const l of state.ewLines) state.line.removePriceLine(l);
     state.ewLines = [];
+    for (const s of state.ewSeries) state.chart.removeSeries(s);
+    state.ewSeries = [];
     const e = elliottFor(state.unit, state.data), color = css("--elliott");
     if (!e) { state.line.setMarkers([]); return; }
     state.line.setMarkers(e.labels.map((l) => ({ time: l.time, position: l.kind === "H" ? "aboveBar" : "belowBar",
       shape: "circle", color, size: 0.1, text: ewName(l) })));
-    const { Dashed } = LightweightCharts.LineStyle;
+    const { Solid, Dashed } = LightweightCharts.LineStyle;
+    // the Elliott channel: base line and its parallel; the one the wave under way aims at is labelled on the axis
+    if (e.channel) {
+      for (const side of ["base", "parallel"]) {
+        const aimed = e.channel.aimLine === side, pts = e.channel[side];
+        if (pts[0].time === pts[1].time) continue;
+        const s = state.chart.addLineSeries({ color: aimed ? color : color + "88", lineWidth: 1, lineStyle: aimed ? Solid : Dashed,
+          priceLineVisible: false, lastValueVisible: aimed, title: aimed ? "EW channel" : "", crosshairMarkerVisible: false,
+          autoscaleInfoProvider: () => null });
+        s.setData(pts.map((p) => ({ time: p.time, value: p.price })));
+        state.ewSeries.push(s);
+      }
+    }
     state.ewLines = [state.line.createPriceLine({ price: e.target, color, lineWidth: 1, lineStyle: Dashed, axisLabelVisible: true, title: "EW target" }),
       state.line.createPriceLine({ price: e.invalidation, color, lineWidth: 1, lineStyle: Dashed, axisLabelVisible: true, title: "EW wrong past" })];
   }

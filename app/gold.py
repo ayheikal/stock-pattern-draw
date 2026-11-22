@@ -125,7 +125,8 @@ def waves(s: pd.Series) -> dict | None:
     """The Elliott wave count of the last year of a daily close series (see app/elliott.py), labels dated."""
     e = elliott.count(s.to_numpy(dtype=float), s.to_numpy(dtype=float))
     if e:
-        for lb in e["labels"]:
+        ch = e["channel"]
+        for lb in e["labels"] + (ch["base"] + ch["parallel"] if ch else []):
             lb["time"] = s.index[lb.pop("idx")].strftime("%Y-%m-%d")
     return e
 

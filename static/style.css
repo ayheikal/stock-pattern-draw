@@ -306,6 +306,22 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .chart-panel.full { position: fixed; inset: 0; z-index: 1000; }
 .chart-panel:fullscreen .chart, .chart-panel.full .chart { min-height: 0; }
 body.no-scroll { overflow: hidden; }
+/* Where it stands: the big picture under the chart */
+.overview { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--hover); }
+.overview[hidden], .chart-panel:fullscreen .overview, .chart-panel.full .overview { display: none; }
+.overview h2 { font-size: 15px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.overview h3 { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.ov-headline { margin: 0 0 10px; font-size: 14px; }
+.ov-views { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.ov-view { display: flex; flex-direction: column; gap: 2px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--panel);
+  border-left: 3px solid var(--neutral); font-size: 13px; }
+.ov-view.bullish { border-left-color: var(--bull); } .ov-view.bearish { border-left-color: var(--bear); }
+.ov-view.bullish b { color: var(--bull); } .ov-view.bearish b { color: var(--bear); } .ov-view.neutral b { color: var(--neutral); }
+.ov-k { font-size: 11px; color: var(--muted); }
+.ov-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 720px) { .ov-cols { grid-template-columns: 1fr; gap: 10px; } }
+.ov-list { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.overview .note { margin: 10px 0 0; font-style: italic; }
 .main-pattern { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 6px 12px; font: inherit; font-size: 13px;
   text-align: left; color: var(--text); background: var(--accent-soft); border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; }
 .main-pattern:hover { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }

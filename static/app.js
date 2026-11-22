@@ -441,6 +441,15 @@
     if (ew && catEnabled("elliott")) {
       const ewColor = css("--elliott");
       addLine(ew.labels, ewColor + "aa", 1, Dotted);
+      // the Elliott channel: base line and its parallel; the one the wave under way aims at is labelled on the axis
+      const ch = ew.channel;
+      if (ch) {
+        for (const side of ["base", "parallel"]) {
+          const aimed = ch.aimLine === side;
+          addLine(ch[side].map((p) => ({ index: p.index, time: p.time, value: p.price })), aimed ? ewColor : ewColor + "88",
+            1, aimed ? Solid : Dashed, aimed ? { lastValueVisible: true, title: "EW channel" } : {});
+        }
+      }
       for (const l of ew.labels) {
         markers.push({ time: l.time, position: l.kind === "H" ? "aboveBar" : "belowBar", shape: "circle", color: ewColor, size: 0.1,
           text: (l.label === "new" ? "1" : l.label) + (l.open ? "?" : "") });
@@ -620,8 +629,35 @@
   function renderElliottNote() {
     const e = state.data.elliott;
     $("elliottNote").textContent = e
-      ? `${e.direction === "up" ? "Rising" : "Falling"} count, now in ${e.wave === "new" ? "a new move" : `wave ${e.wave}`}. ${e.text}`
+      ? `${e.direction === "up" ? "Rising" : "Falling"} count, now in ${e.wave === "new" ? "a new move" : `wave ${e.wave}`}. ${e.text}${channelNote(e.channel, fmt)}`
       : "No clear Elliott wave count in the last year.";
+  }
+
+  // The Elliott channel in words: which swings it runs through, what it says, and where its aimed-at line is today.
+  function channelNote(ch, money) {
+    if (!ch) return "";
+    const line = ch.aimLine === "base" ? `the ${ch.anchors.join("-")} line` : `the parallel`;
+    return ` Channel ${ch.anchors.join("-")}, parallel through ${ch.through}: ${ch.note}; ${line} is near ${money(ch.aim)} today.`;
+  }
+
+  // Where it stands: the trend phase, whether the long-term, next-period and Elliott views agree, the facts of
+  // where price is now, and where it is heading (state.data.overview, from app/overview.py).
+  const ARROW = { up: "▲", down: "▼", flat: "▬" };
+  const DIR_CLASS = { up: "bullish", down: "bearish", flat: "neutral" };
+  function renderOverview(v) {
+    const box = $("overview");
+    box.hidden = !v;
+    if (!v) return;
+    const ph = $("ovPhase");
+    ph.textContent = v.phase ? v.phase.label : "";
+    ph.className = `verdict-pill ${v.phase ? { good: "bullish", bad: "bearish", caution: "neutral" }[v.phase.tone] : ""}`;
+    ph.hidden = !v.phase;
+    $("ovHeadline").textContent = v.headline;
+    $("ovViews").innerHTML = v.views.map((x) => `<div class="ov-view ${DIR_CLASS[x.dir]}"><span class="ov-k">${escapeHtml(x.name)}</span>
+      <b>${ARROW[x.dir]} ${escapeHtml(x.text)}</b></div>`).join("");
+    const list = (items) => items.map((s) => `<li>${escapeHtml(s)}</li>`).join("");
+    $("ovNow").innerHTML = list(v.now);
+    $("ovAhead").innerHTML = list(v.ahead);
   }
 
   function renderOutlook(o) {
@@ -1053,6 +1089,7 @@
       loadAlerts();
       renderOutlook(body.outlook);
       renderMain();
+      renderOverview(body.overview);
       $("chartTools").hidden = false;
       render();
       setStatus("");

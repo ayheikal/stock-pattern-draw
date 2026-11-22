@@ -16,6 +16,12 @@ technical-analysis patterns detected and drawn automatically.
 - **Support / Resistance:** horizontal levels clustered from swing points
 - **Gaps:** Breakaway (out of a quiet range to a new high or low), Runaway (mid-trend and still open 5 bars later; target = the move so far again, since it tends to sit halfway), Exhaustion (after a run, filled within 5 bars, so it points the other way), and Island Top / Bottom (a gap with the trend, then a gap back that strands the bars between). EGX bars almost always open at the previous close, so EGX gaps are rare: they appear only in stretches of history where the data has real opening prices.
 - **Outlook:** a plain-language expectation for the next period (next week on daily bars, next month on weekly, …): overall bias, the main signal, bullish/bearish scenarios with trigger levels and targets, and an ATR-based typical range
+- **Where it stands** ([app/overview.py](app/overview.py)), under the chart: the big picture in plain words. The trend
+  phase (uptrend, pullback in an uptrend, weakening, sideways, trying to turn up, bounce in a downtrend, downtrend) from
+  price against its 50- and 200-bar averages and the 200's slope (10/40 on weekly bars); whether the long-term trend, the
+  next period's outlook and the Elliott wave under way agree; where price is now (change over 1 month / 3 months / 1 year,
+  place in its 1-year range, distance to the averages, RSI); and where it's heading (the paths up and down, the Elliott
+  target and channel, and the level that would turn the long-term picture)
 - **Trade plan:** entry, target and stop-loss with reward/risk. The stop sits just beyond the main pattern's last swing (its invalidation point), else beyond the nearest support/resistance, else 2 × ATR. A neutral outlook gives two conditional breakout/breakdown plans instead. Target and stop are drawn on the chart.
 
 ## Buy checklist
@@ -68,7 +74,9 @@ times USD/EGP. One gram of 24k is `ounce × USD/EGP ÷ 31.1035`; 21k is 87.5% of
   its one-year range.
 - **Elliott wave** ([app/elliott.py](app/elliott.py)) labels the last year's swings 0–5 (an impulse) and A–B–C (its
   correction) on the History chart, names the wave under way, its usual target and the level past which the count is
-  wrong. It is also a check in **Buy gold with pounds now?**: early in a rise (wave 3, a wave 4 pullback) or a finished
+  wrong. It also draws the Elliott channel for the wave under way: 0–2 with a parallel through 1 for wave 3, 1–3 / 2 for
+  wave 4, 2–4 / 3 for wave 5 and the start of the correction, and the zigzag channel 5–B / A for wave C (whose
+  parallel is where C often ends) and the move after it. It is also a check in **Buy gold with pounds now?**: early in a rise (wave 3, a wave 4 pullback) or a finished
   A–B–C passes, the last push (wave 5) or a correction under way warns, and a falling or broken count fails. The main
   Chart page draws the same count as its *Elliott wave* layer, for reference only (not a Decide check, no track record).
   Counts are subjective and get redrawn as new swings form.

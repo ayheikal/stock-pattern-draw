@@ -13,6 +13,15 @@ The three hard rules reject a count: wave 2 never passes the start of wave 1, wa
 and 5, and wave 4 never enters wave 1's range. The usual proportions (wave 2 gives back 50-61.8% of 1, wave 3 runs
 about 1.618 x wave 1, wave 4 gives back about 38.2% of 3, wave 5 about equals wave 1) score it; the best score wins.
 
+Channels (Elliott's channelling technique, drawn on confirmed swings only): a base line through two swings and a
+parallel through the one between them, chosen by the wave under way:
+    wave 3             0-2, parallel through 1      wave 3 usually breaks past the parallel
+    wave 4             1-3, parallel through 2      wave 4 often ends near the parallel
+    wave 5             2-4, parallel through 3      wave 5 often ends near the parallel (a throw-over past it is common)
+    wave A, B          2-4, parallel through 3      a break of the 2-4 line confirms the five waves are over
+    wave C             5-B, parallel through A      the zigzag channel: wave C often ends near the parallel
+    a new move         5-B, parallel through A      a break of the 5-B line confirms the correction is over
+
 Counts are subjective and often redrawn as new swings form: this is a guide to where a move stands, not a forecast.
 """
 from __future__ import annotations
@@ -183,6 +192,40 @@ def _text(read: str, d: int, wave: str, target: float, inv: float) -> str:
     }[read]
 
 
+# wave under way -> (base line through these two swings, parallel through this one, the line it aims at, what it says)
+CHANNELS = {
+    "3": (("0", "2"), "1", "parallel", "wave 3 usually breaks past the parallel through wave 1"),
+    "4": (("1", "3"), "2", "parallel", "wave 4 often ends near the parallel through wave 2"),
+    "5": (("2", "4"), "3", "parallel", "wave 5 often ends near the parallel through wave 3; a brief throw-over past it is common"),
+    "A": (("2", "4"), "3", "base", "a break of the 2-4 line confirms the five waves are over"),
+    "B": (("2", "4"), "3", "base", "wave B often comes back to the broken 2-4 line"),
+    "C": (("5", "B"), "A", "parallel", "the zigzag channel: wave C often ends near the parallel through wave A"),
+    "new": (("5", "B"), "A", "base", "a break of the 5-B line confirms the A-B-C correction is over"),
+}
+
+
+def channel(names, pts: list[tuple[int, float, str]], last_i: int) -> dict | None:
+    """The Elliott channel for the wave under way: a base line through two confirmed swings and a parallel through
+    the one between them, both run to bar `last_i`. None when a line would fall to zero or below by then."""
+    spec = CHANNELS.get(names[-1])
+    if spec is None:
+        return None
+    (a, b), m, aim, note = spec
+    at = {name: p for name, p in zip(names, pts)}
+    (ia, pa, _), (ib, pb, _), (im, pm, _) = at[a], at[b], at[m]
+    slope = (pb - pa) / (ib - ia)
+    base = lambda x: pa + slope * (x - ia)
+    par = lambda x: pm + slope * (x - im)
+    if min(base(last_i), par(last_i)) <= 0:
+        return None
+    return {
+        "anchors": [a, b], "through": m, "aimLine": aim, "note": note,
+        "base": [(ia, base(ia)), (last_i, base(last_i))],
+        "parallel": [(ia, par(ia)), (last_i, par(last_i))],
+        "aim": base(last_i) if aim == "base" else par(last_i),
+    }
+
+
 def count(high, low, lookback: int = LOOKBACK) -> dict | None:
     """The best Elliott wave count of the last `lookback` bars, or None. Takes highs and lows (pass closes for both
     on a close-only series). Label indices count from the start of the arrays."""
@@ -218,6 +261,11 @@ def count(high, low, lookback: int = LOOKBACK) -> dict | None:
     wave, d = f["names"][-1], f["d"]
     read = _read(d, wave, broken)
     rnd = lambda x: round(float(x), 4)
+    ch = channel(f["names"], pts, n - 1 - start)
+    if ch:
+        for side in ("base", "parallel"):
+            ch[side] = [{"idx": start + i, "price": rnd(p)} for i, p in ch[side]]
+        ch["aim"] = rnd(ch["aim"])
     return {
         "direction": "up" if d == 1 else "down",
         "wave": wave, "read": read, "score": round(f["score"], 2),
@@ -225,4 +273,5 @@ def count(high, low, lookback: int = LOOKBACK) -> dict | None:
                    for j, ((i, p, k), name) in enumerate(zip(pts, f["names"]))],
         "target": rnd(target), "invalidation": rnd(inv),
         "text": _text(read, d, wave, target, inv),
+        "channel": ch,
     }
