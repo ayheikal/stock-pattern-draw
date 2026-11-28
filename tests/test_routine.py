@@ -79,7 +79,8 @@ def test_outcome_says_trade_no_trade_or_weak_market():
     assert out["outcome"]["key"] == "trade" and out["outcome"]["title"] == "2 stocks to consider: EGX:GOOD, EGX:SHAKY"
     assert out["outcome"]["text"] == "Cleanest: EGX:GOOD." and [p["symbol"] for p in out["plans"]] == ["EGX:GOOD", "EGX:SHAKY"]   # clean first
     assert out["plans"][0]["timing"]["ok"] and out["plans"][1]["timing"] is None
-    assert out["shortlist"] == {"checked": 77, "counts": {"dont-buy": 40, "wait": 20, "buy": 2}, "skipped": [], "buys": 2, "shown": 2}
+    assert out["shortlist"] == {"checked": 77, "counts": {"dont-buy": 40, "wait": 20, "buy": 2}, "skipped": [], "buys": 2, "shown": 2,
+                                "rankedBy": None}   # no score has passed the picks test, so nothing claims to order by upside
 
     none = routine.build(buys([]))
     assert none["outcome"]["key"] == "none" and none["outcome"]["title"] == "No trade today" and none["plans"] == []

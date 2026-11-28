@@ -29,6 +29,8 @@ TREND_UP, TREND_DOWN = 65, 35     # % of points: Uptrend at 65+, Downtrend at 35
 REAL_MARGIN = 5.0        # growth / returns this far above inflation are strong; above inflation is ok
 PRICEY = 1.5             # a multiple up to this many times the sector median is ok; above is weak
 FOREIGN_INFLATION_PCT = 3.0  # inflation used for stocks priced in other currencies than EGP
+RSI_HOT_NOTE = ("Above 70, the textbook overbought line, but on EGX stocks readings this high were followed by "
+                "above-average returns (Track record), so it counts as strength, not as a warning.")
 
 CATEGORIES = [
     ("valuation", "Valuation", "Is the price reasonable for what you get?"),
@@ -347,15 +349,17 @@ def technical_items(df: pd.DataFrame, interval: str) -> list[dict]:
     else:
         out.append(_item("momentum", "6-month momentum", None, "%", "na", "", "Less than 6 months of history."))
     rsi = _rsi(close)
+    # Above 70 counts as Strong, not as a warning: on EGX stocks the Track record found readings that high were followed
+    # by above-average returns, and oversold ones by below-average returns (strength carried on, weakness didn't bounce).
     if rsi > 70:
-        st, note = "ok", "Overbought: the rise is stretched, so wait for a pullback before buying."
+        st, note = "strong", RSI_HOT_NOTE
     elif rsi >= 50:
         st, note = "strong", "Buyers in control."
     elif rsi >= 30:
         st, note = "ok", "Momentum is soft."
     else:
-        st, note = "weak", "Oversold: sellers in control. A bounce is possible, but the trend is down."
-    out.append(_item("rsi", "RSI (14)", rsi, "", st, "Strong 50–70 · OK 30–50 or above 70 · Weak below 30", note))
+        st, note = "weak", "Oversold: sellers in control. On EGX stocks this was followed by below-average returns, not a bounce."
+    out.append(_item("rsi", "RSI (14)", rsi, "", st, "Strong 50+ · OK 30–50 · Weak below 30", note))
     if n >= b["year"] * 0.8:
         hi = float(df["High"].tail(b["year"]).max())
         dist = (last / hi - 1) * 100
@@ -384,7 +388,8 @@ def combine(fundamental: dict, technical: dict | None) -> dict:
     notes = []
     rsi = (technical or {}).get("rsi")
     if rsi is not None and rsi > 70 and key in ("strong-buy", "buy"):
-        notes.append(f"Overbought (RSI {rsi:.0f}): wait for a pullback before buying.")
+        notes.append(f"Overbought by the textbook (RSI {rsi:.0f}), but on EGX stocks strength like this tended to carry on, "
+                     "so it isn't a reason to wait for a pullback. Keep the stop.")
     if fundamental["flags"]:
         notes.append(f"{len(fundamental['flags'])} red flag{'s' if len(fundamental['flags']) != 1 else ''} in the financials: see below.")
     fp, tp = fundamental["pct"], (technical or {}).get("pct")

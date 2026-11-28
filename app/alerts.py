@@ -10,7 +10,7 @@ import json
 import os
 import threading
 import time
-from datetime import date, datetime, time as dtime
+from datetime import date, datetime, time as dtime, timedelta
 from pathlib import Path
 from typing import Callable
 
@@ -39,6 +39,17 @@ def cairo_now() -> datetime:
 
 def in_session(now: datetime, holidays: list[date] | tuple = ()) -> bool:
     return now.weekday() in SESSION_DAYS and now.date() not in set(holidays) and SESSION_OPEN <= now.time() <= SESSION_CLOSE
+
+
+def last_session(now: datetime, holidays: list[date] | tuple = ()) -> date:
+    """The latest EGX session that has closed by `now` (Cairo time): today once the session is over, else the one before."""
+    hol = set(holidays)
+    day = now.date()
+    if not (now.weekday() in SESSION_DAYS and day not in hol and now.time() > SESSION_CLOSE):
+        day -= timedelta(days=1)
+    while day.weekday() not in SESSION_DAYS or day in hol:
+        day -= timedelta(days=1)
+    return day
 
 
 def send_telegram(token: str, chat_id: str, text: str) -> None:

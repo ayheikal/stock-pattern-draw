@@ -100,7 +100,9 @@ TradingView's spot price (`TVC:GOLD`, then `OANDA:XAUUSD`, then the `GC=F` futur
    it, plus the intraday rules as entry timing (4 of 5 or more = a reasonable moment). A plan is flagged when its reward is
    under twice the risk, your money rules leave no room, three or more checks have no data, or its prices came from Yahoo
    (the fallback source, whose history isn't always adjusted for splits and bonus shares). Unflagged plans come first, then
-   stocks in a favoured sector.
+   stocks in a favoured sector. The page says whether a ranking score orders the list: only one that passed the
+   picks test on the Track record does (see *Do the picks beat the market?*). Until then, the order says nothing about
+   which buy will rise most.
 5. **Watch list**: the Wait calls nearest to a buy, with what each is waiting for. Not buys.
 
 *Halal only* filters the plans and the watch list. The list is kept for 15 minutes; *Check the list again now* rebuilds it.
@@ -161,7 +163,9 @@ is its points as a % of those available.
   weak cash conversion, heavy debt, negative equity, returns below inflation, a payout over 100%…) are listed whatever the score.
 - **Technicals** (needs 4+ checks, daily or weekly bars): above the 200-day and 50-day averages, 50-day above 200-day,
   200-day average rising, 6-month momentum, RSI and distance from the 52-week high (40 / 10 weeks etc. on weekly bars).
-  Uptrend at 65%+, Downtrend at 35% or less, else Mixed. Chart patterns aren't part of it.
+  Uptrend at 65%+, Downtrend at 35% or less, else Mixed. Chart patterns aren't part of it. RSI is Strong from 50 up,
+  *including above 70*: the textbook calls that overbought, but on EGX stocks the Track record found readings above 70
+  followed by above-average returns and oversold ones by below-average returns, so strength isn't held against a stock.
 - **Signal** = fundamentals × trend: Strong + Uptrend gives *Strong buy*, Strong + Downtrend *Watch for a turn*, Average +
   Uptrend *Buy (trend-led)*, Average + Downtrend or Weak + Mixed *Reduce*, and Weak + Downtrend *Sell*.
 
@@ -212,7 +216,9 @@ counts for or against, and its role:
 
 **To buy now** opens with the page: every stock in a list (a screener watchlist, default the 80 most traded EGX stocks,
 or My profile) whose final call is Strong buy, Add more or Buy, strongest first, with shares, stop, target and what
-argued for and against. Each is sized on its own, as if it were your only new buy. A list takes about half a minute to
+argued for and against. Within a call, a ranking score orders the list only once it has passed the picks test (the
+answer's `rankedBy` names it; `null` means none has), then more inputs for, then the more liquid stock. Every Buy
+call on a daily list is also written to the live record of the buy list (Track record). Each is sized on its own, as if it were your only new buy. A list takes about half a minute to
 check, so it's kept for 15 minutes (*Refresh* checks it again); `GET /api/final/buys?universe=egx_top` returns it.
 Click a row for its full breakdown.
 
@@ -343,6 +349,66 @@ Run it from the page (Run button, ~30 s for the EGX list), or from the command l
 Results are cached in `data/backtest_<watchlist>_<interval>.json` (git-ignored). Caveats: the watchlists are
 today's large caps (survivorship bias), there are no fees or slippage, and past results don't guarantee future ones.
 
+### Do the picks beat the market?
+
+The top of `/track` asks what a buy list has to answer ([app/picks.py](app/picks.py)): did the stocks ranked first do
+better than simply owning all of them? At the end of every month over 10 years of daily bars, each stock in the chosen
+watchlist that traded your liquidity floor is scored from the bars up to that day only, through the same code the live
+rating uses (the technical scorecard on the last year of bars). The top fifth is held to the next month's end and
+compared with the average of the stocks that could be ranked, and with EGX 30, after buying and selling the stocks
+that changed at your fee per side.
+
+| Score | Ranks by |
+|---|---|
+| Technical score | the rating's technical scorecard |
+| RSI, highest first | the strongest recent buying |
+| Nearest its 52-week high | price against the year's high |
+| 6-month return | the biggest 6-month rise |
+| RSI, lowest first | buying weakness (the contrast) |
+
+Ties go to the stock more liquid *on that day*. Breaking them by watchlist order would leak the future, because the
+most-traded list is today's. A month's move beyond ±80% is taken as a data error and left out.
+
+A score **Works** when its top fifth beat the average stock after costs by more than luck explains (luck check
+t ≥ 2: the monthly gain over its standard error), over all the history *and* over the last 3 years. **Faded lately** means
+it passed over all the history but not recently. **Worse than average** means it lost by more than luck. Anything
+else is **No reliable edge**. Only a score that Works on the 80 most traded EGX stocks may order the buy list on Decide
+and Pick a trade.
+
+When this was added (November 2026), no score passed. The technical score came closest (+0.65% a month after costs,
+t 1.6), but it lost to the average stock over the last 3 years. Buying weakness did worst. Fundamentals aren't tested
+because there's no history of them yet (see below).
+
+```powershell
+.venv\Scripts\python -m app.picks egx_top
+```
+
+`GET /api/picks/backtest?universe=egx_top` returns the cached result, `POST /api/picks/backtest/run` starts a run.
+Cached in `data/picks_<watchlist>.json`. Same survivorship caveat as above, and five scores are tried, so one can look
+good by luck.
+
+### Live record of the buy list
+
+Hindsight can't touch this one ([app/pick_log.py](app/pick_log.py)). Every Buy call on a daily buy list (Decide, Pick a
+trade) is written to `data/pick_log.json` with its price. *Record the EGX most-traded list after every session* (on by
+default, while the app is running) also builds that list once after each EGX session, so the record doesn't depend on
+when you look. A stock logged in the last 30 days isn't logged again. Each call is measured from the close of its
+session: its return after 21 and 63 sessions next to EGX 30's over the same days (also after a round trip of costs),
+and whether its plan's target or stop came first within 3 months. 30 or more settled calls are needed before the
+averages mean much. `GET /api/picks/log` returns the record.
+
+### Fundamentals saved after each session
+
+TradingView only gives today's company figures, which is why nothing fundamental can be backtested. So the app saves
+them ([app/snapshots.py](app/snapshots.py)): once after every EGX session, while the app is running, the whole screener
+(P/E, P/B, EV/EBITDA, ROE, ROIC, margins, growth, debt, cash flow, dividends, traded value) goes to
+`data/snapshots/fundamentals-<session>.json.gz` (about 50 KB each). After about a year, that is enough history to put
+value and profitability through the picks test. Studies of the EGX found those two do predict returns, while momentum
+mostly didn't. Each copy holds every stock's traded value, so a later test can rebuild that day's most-traded list
+instead of using today's. Each copy also records when it was taken, and a test should only use it from then on. These
+copies can't be fetched again: they also go to the extra backup folder when one is set (*My profile → Backup*).
+`python -m app.snapshots` takes one now.
+
 ## My profile (EGX-aware)
 
 `/profile` tracks what you hold and watch, with a Buy / Hold / Sell tag per asset from your own view,
@@ -394,7 +460,9 @@ The computer must be on and the app running. Offline copies of pages only work o
 
 **Backups:** every change to the profile is saved as that day's copy in `data\backups` (last 30 days),
 and optionally in an extra folder such as OneDrive (*My profile → Backup*), where you can also restore a
-copy or download the profile (without the Telegram token).
+copy or download the profile (without the Telegram token). The extra folder also gets the fundamentals saved after
+each session (`snapshots\`) and the live record of the buy list (`pick_log.json`), since neither can be rebuilt.
+Without an extra folder they live only in `data`, so back that folder up.
 
 ## How it works
 
@@ -412,6 +480,9 @@ app/
     breakout.py        breakout volume and failed-breakout checks
     __init__.py        analyze(): runs all detectors + overlap suppression
   final.py             final decision: combines my plan, checklist, rating, fair value and market mood
+  picks.py             do the picks beat the market? monthly ranking test; the score (if any) that orders the buy list
+  pick_log.py          live record of the buy list's Buy calls, scored after 1 and 3 months against EGX 30
+  snapshots.py         the EGX company figures saved after each session (a history for testing fundamentals)
   main.py              FastAPI: GET /api/analyze?symbol=&interval=&period=
 static/                Frontend (TradingView Lightweight Charts)
 ```

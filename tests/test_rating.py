@@ -99,6 +99,15 @@ def test_a_steady_uptrend_scores_up_and_a_downtrend_down():
     assert {i["key"] for i in up["items"]} == {"aboveLong", "aboveShort", "cross", "slope", "momentum", "rsi", "nearHigh"}
 
 
+def test_rsi_above_70_counts_as_strength_and_oversold_as_weakness():
+    # on EGX stocks the Track record found strong RSI followed by above-average returns, oversold by below-average ones
+    hot = rating.technical_score(bars(np.linspace(100, 200, 300)), "1d")
+    rsi = next(i for i in hot["items"] if i["key"] == "rsi")
+    assert rsi["value"] > 70 and rsi["status"] == "strong" and "overbought" in rsi["note"]
+    cold = rating.technical_score(bars(np.linspace(200, 100, 300)), "1d")
+    assert next(i for i in cold["items"] if i["key"] == "rsi")["status"] == "weak"
+
+
 def test_short_history_leaves_long_checks_unscored():
     t = rating.technical_score(bars(np.linspace(100, 120, 80)), "1d")
     status = {i["key"]: i["status"] for i in t["items"]}

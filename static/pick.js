@@ -122,6 +122,9 @@
     $("shortlist").innerHTML = items([[sh.buys ? "good" : "flat",
       `<b>${sh.buys} buy call${sh.buys === 1 ? "" : "s"}</b> out of ${sh.checked}: ${escapeHtml(counts)}.`
       + (sh.buys > sh.shown ? ` Showing the top ${sh.shown}${$("halalOnly").checked ? " that are halal" : ""}.` : "")]])
+      + (sh.rankedBy
+        ? `<p class="muted small">Within each call, ordered by <b>${escapeHtml(sh.rankedBy.label)}</b>: it passed the picks test on the <a href="/track?universe=egx_top">Track record</a> (${sh.rankedBy.netPct >= 0 ? "+" : ""}${sh.rankedBy.netPct.toFixed(2)}% a month over the average stock after costs).</p>`
+        : '<p class="muted small">No ranking score has passed the picks test on the <a href="/track?universe=egx_top">Track record</a>, so the order below (cleanest plans first, then the strength of the call) says nothing about which buy will rise most.</p>')
       + (sh.skipped.length ? `<p class="muted small">No data for: ${escapeHtml(sh.skipped.join(", "))}.</p>` : "");
 
     $("plansHead").hidden = $("plans").hidden = !d.plans.length;

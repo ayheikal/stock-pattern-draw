@@ -23,6 +23,8 @@ Fundamentals have no history to backtest, so this is discipline, not a forecast.
 """
 from __future__ import annotations
 
+import math
+
 from . import backtest, decision, profile, shariah, valuation
 from .screener import _analyze_one
 
@@ -293,7 +295,12 @@ BUY_RANK = {"strong-buy": 0, "add": 1, "buy": 2}
 
 def buy_list(symbols: list[str], interval: str = "1d", index_card=None) -> dict:
     """Every stock in `symbols` whose final call is a buy (Strong buy, Add more, Buy): strongest call first, then more
-    inputs for, then the more liquid. Each is sized on its own, as if it were the only new buy."""
+    inputs for, then the more liquid. Each is sized on its own, as if it were the only new buy.
+
+    Within a call, a ranking score orders the list only once it has passed the picks test (picks.ranker: it beat the
+    average EGX stock after costs, by more than luck, lately too). Until one does, nothing claims to know which Buy
+    will rise most, and `rankedBy` is None."""
+    from . import picks
     from .screener import scan
     scanned = scan(list(dict.fromkeys(symbols)), interval, "5y" if interval == "1wk" else "1y")
     rows = [r for r in scanned["results"] if r.get("currency")]
@@ -302,15 +309,18 @@ def buy_list(symbols: list[str], interval: str = "1d", index_card=None) -> dict:
     calls = []
     for r in rows:
         try:
-            calls.append(call_for(r, shared, interval) | {"adtv": r.get("adtv")})
+            calls.append(call_for(r, shared, interval) | {"adtv": r.get("adtv"), "scores": picks.scores_from(r.get("tech"))})
         except Exception:  # one odd stock shouldn't sink the list
             scanned["skipped"].append(r["symbol"])
     counts = {}
     for c in calls:
         counts[c["decision"]["key"]] = counts.get(c["decision"]["key"], 0) + 1
     pros = lambda c: sum(e["stance"] == "for" for e in c["evidence"] if e["role"] == "weighs")
+    egx = 2 * sum(decision.is_egx(c["symbol"], c.get("currency")) for c in calls) > len(calls)
+    rank_by = picks.ranker() if interval == "1d" and egx else None  # the test is on daily bars of EGX stocks
+    rank_val = lambda c: c["scores"].get(rank_by["key"], -math.inf) if rank_by else 0.0
     buys = sorted((c for c in calls if c["decision"]["group"] == "Buy"),
-                  key=lambda c: (BUY_RANK[c["decision"]["key"]], -pros(c), -(c["adtv"] or 0)))
+                  key=lambda c: (BUY_RANK[c["decision"]["key"]], -rank_val(c), -pros(c), -(c["adtv"] or 0)))
     brief = lambda e: {k: e[k] for k in ("key", "source", "reading", "stance", "role")} | {"detail": e.get("detail", "")}
     passed = lambda c: sum(k["status"] == "pass" for k in c.get("checks", []))
     # Wait calls, nearest to a buy first: what to keep an eye on, and what each is waiting for (the routine page)
@@ -318,8 +328,9 @@ def buy_list(symbols: list[str], interval: str = "1d", index_card=None) -> dict:
     return {
         "checked": len(calls), "skipped": scanned["skipped"], "counts": counts,
         "mood": shared._mood,
+        "rankedBy": rank_by,
         "results": [{k: c[k] for k in ("symbol", "name", "currency", "last", "changePct", "position", "profileSymbol",
-                                       "decision", "levels", "sizing", "ticket", "adtv")}
+                                       "decision", "levels", "sizing", "ticket", "adtv", "scores")}
                     | {"evidence": [brief(e) for e in c["evidence"] if e["role"] != "context" or e["key"] == "halal"],
                        "checks": c.get("checks", []), "lastBar": c.get("lastBar"), "fib": c.get("fib")}
                     for c in buys],

@@ -15,8 +15,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from .data import VALID_INTERVALS, VALID_PERIODS, InsufficientHistory, SymbolNotFound, fetch_ohlcv, in_usd, is_egx
-from . import (access, alerts, backtest, decision, elliott, final, gold, intraday, intraday_backtest, intraday_log, price_alerts, profile,
-               routine, shariah, valuation)
+from . import (access, alerts, backtest, decision, elliott, final, gold, intraday, intraday_backtest, intraday_log, pick_log, picks,
+               price_alerts, profile, routine, shariah, snapshots, valuation)
 from .outlook import build_outlook
 from .overview import overview
 from .patterns import Pattern, analyze
@@ -29,6 +29,8 @@ async def lifespan(_app: FastAPI):
     alerts.start_background()  # Telegram checks during EGX hours (off unless enabled in My profile)
     price_alerts.start_background()  # price alerts set on the chart, checked at any hour
     intraday_log.start_background()  # settles logged intraday signals; scans on its own only when switched on
+    snapshots.start_background()  # saves the EGX company figures after each session, so fundamentals get a history
+    pick_log.start_background(lambda u: _build_buys(u, "1d", log=False))  # logs the buy list after each session; scores it
     yield
 
 
@@ -488,6 +490,50 @@ def api_backtest_run(universe: str = Query("egx"), interval: str = Query("1d")):
     return {"started": backtest.start(universe, interval, rules.feePct, rules.minAdtv)}
 
 
+def _picks_universe(universe: str) -> None:
+    if not get_universe(universe):
+        raise HTTPException(400, f"unknown universe '{universe}'")
+
+
+@app.get("/api/picks/backtest")
+def api_picks_backtest(universe: str = Query(picks.RANK_UNIVERSE)):
+    """Do the picks beat the market? The cached monthly ranking test (app/picks.py), and whether a run is in progress."""
+    _picks_universe(universe)
+    return {"status": picks.status(universe), "result": picks.load(universe), "rankedBy": picks.ranker()}
+
+
+@app.post("/api/picks/backtest/run")
+def api_picks_backtest_run(universe: str = Query(picks.RANK_UNIVERSE)):
+    _picks_universe(universe)
+    rules = profile.load().settings
+    return {"started": picks.start(universe, rules.feePct, rules.minAdtv)}
+
+
+@app.get("/api/picks/log")
+def api_pick_log():
+    """Live record of the buy list: each logged Buy call and how it did against EGX 30, plus the saved fundamentals."""
+    return pick_log.report(profile.load().settings.feePct) | {"snapshots": snapshots.status()}
+
+
+@app.post("/api/picks/log/score")
+def api_pick_log_score():
+    """Settle logged calls against the latest bars now, rather than waiting for the background check."""
+    pick_log.score()
+    return api_pick_log()
+
+
+@app.put("/api/picks/log/auto")
+def api_pick_log_auto(body: dict):
+    """Switch the automatic buy list after each EGX session on or off."""
+    return pick_log.set_auto(bool(body.get("on")))
+
+
+@app.get("/api/snapshots")
+def api_snapshots():
+    """The EGX company figures saved after each session: how many, from when."""
+    return snapshots.status()
+
+
 # Cards at the top of the market page: the main indices, plus the dollar rate every EGX price is priced against.
 INDICES = [("EGX30", "EGX 30"), ("EGX70", "EGX 70 EWI"), ("EGX100", "EGX 100 EWI"), ("EGX33", "EGX 33 Shariah"),
            ("USDEGP", "USD / EGP")]
@@ -669,25 +715,36 @@ def api_final(symbol: str = Query(..., min_length=1, max_length=32), interval: s
 _buys_cache: TTLCache = TTLCache(maxsize=16, ttl=15 * 60)  # a list takes ~30 s to build, so the page can show it at once
 
 
+def _build_buys(universe: str, interval: str, log: bool = True) -> dict:
+    """Build a buy list now and keep it for the pages. A daily list's Buy calls also go into the live record
+    (pick_log), unless the caller logs them itself."""
+    import time
+    if universe == "profile":
+        syms = [e.symbol for e in profile.load().entries]
+    elif get_universe(universe):
+        syms = get_universe(universe)["symbols"]
+    else:
+        raise HTTPException(400, f"unknown universe '{universe}'")
+    out = final.buy_list(syms[:MAX_SYMBOLS], interval, index_card=lambda: _index_card("EGX30", "EGX 30"))
+    out["asOf"] = int(time.time())
+    _buys_cache[(universe, interval)] = out
+    if log and interval == "1d":
+        try:
+            pick_log.record(out, universe, "page")
+        except Exception:  # the record is a by-product: never fail the page over it
+            pass
+    return out
+
+
 @app.get("/api/final/buys")
 def api_final_buys(universe: str = Query("egx_top"), interval: str = Query("1d"), refresh: bool = Query(False)):
     """Every stock in a watchlist (or `profile`: my own) whose final call is a buy, strongest first.
     Kept for 15 minutes; refresh=true builds it again."""
-    import time
     if interval not in ("1d", "1wk"):
         raise HTTPException(400, "interval must be 1d or 1wk")
-    key = (universe, interval)
-    out = None if refresh else _buys_cache.get(key)
+    out = None if refresh else _buys_cache.get((universe, interval))
     if out is None:
-        if universe == "profile":
-            syms = [e.symbol for e in profile.load().entries]
-        elif get_universe(universe):
-            syms = get_universe(universe)["symbols"]
-        else:
-            raise HTTPException(400, f"unknown universe '{universe}'")
-        out = final.buy_list(syms[:MAX_SYMBOLS], interval, index_card=lambda: _index_card("EGX30", "EGX 30"))
-        out["asOf"] = int(time.time())
-        _buys_cache[key] = out
+        out = _build_buys(universe, interval)
     sh = profile.load().shariah
     for r in out["results"] + out.get("watch", []):
         r["halal"] = shariah.status(sh, r["symbol"])

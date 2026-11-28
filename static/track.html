@@ -33,7 +33,7 @@
         <option value="5y">Last 5 years</option>
         <option value="all" selected>All history</option>
       </select>
-      <button id="run" type="button">Run</button>
+      <button id="run" type="button" title="Replay the chart outlook, patterns and indicator signals over history (the lower half of this page)">Run</button>
     </div>
     <button id="theme" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">◐</button>
   </header>
@@ -41,8 +41,82 @@
   <main class="screener track">
     <div class="screener-head">
       <h1>Track record</h1>
-      <div id="meta" class="muted"></div>
     </div>
+
+    <section id="picks">
+      <h2>Do the picks beat the market? <span class="muted small" id="picksMeta"></span>
+        <button id="picksRun" type="button" class="mini-btn" title="Replay the ranking over 10 years of daily bars for the watchlist chosen above (a minute or two)">Run</button></h2>
+      <p class="muted small legend-line">At the end of every month, the stocks in the watchlist chosen above are ranked by a score, using only
+        what was known that day. The top fifth is held for a month, then compared with owning every one of them equally (the
+        <i>average stock</i>), after your costs. Daily bars; the Weekly / Daily and period choices above don't apply here.
+        A score orders the buy list on Decide and Pick a trade only once it <span class="verdict-pill useful">Works</span> on the EGX most-traded list.</p>
+      <div id="picksStatus" class="status inline" hidden></div>
+      <div id="picksBody" hidden>
+        <div id="picksVerdict" class="verdict-box"></div>
+        <div class="table-wrap">
+          <table id="picksTable" class="data">
+            <thead>
+              <tr>
+                <th>Rank by</th>
+                <th class="num" title="Months the score could rank at least 15 stocks">Months</th>
+                <th class="num" title="Average monthly return of the top fifth, before costs">Top fifth</th>
+                <th class="num" title="Average monthly return of the bottom fifth, before costs">Bottom fifth</th>
+                <th class="num" title="Top fifth minus the average stock, a month, after buying and selling the stocks that changed">vs average, after costs</th>
+                <th class="num" title="Luck check: the monthly gain over its standard error. 2 or more is unlikely to be luck">Luck check</th>
+                <th class="num" title="Share of months the top fifth beat the average stock after costs">Beat it</th>
+                <th class="num" title="Share of the top fifth replaced each month">Turnover</th>
+                <th class="num" title="Just the top 5 stocks, as many as Pick a trade shows, vs the average stock after costs">Top 5 only</th>
+                <th class="num" title="vs average after costs, over the last 3 years only">Last 3 years</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <h3 class="sub-head">By year <span class="muted small">top fifth vs the average stock, a month, after costs</span></h3>
+        <div class="table-wrap"><table id="picksYears" class="data"><thead></thead><tbody></tbody></table></div>
+        <div class="caveats muted small">
+          <b>How this is measured.</b> Scores come from the same code the live rating uses, on the year of bars before each
+          month's last session. Only stocks that traded your liquidity floor (20-session average) are ranked. Ties go to the
+          stock that was more liquid that day. A month's move beyond ±80% is taken as a data error and left out.
+          <b>Limits:</b> the watchlist is today's (stocks that faded or were delisted are missing, which flatters every result),
+          five scores are tried so one can look good by luck, and fundamentals aren't tested because there's no history of them yet
+          (see <i>Fundamentals saved</i> below).
+        </div>
+      </div>
+    </section>
+
+    <section id="pickLog">
+      <h2>Live record of the buy list <span class="muted small" id="pickLogNote"></span>
+        <button id="pickLogScore" type="button" class="mini-btn" title="Check logged calls against the latest bars now">Update outcomes</button></h2>
+      <p class="muted small legend-line">Hindsight can't touch this one. Every Buy call on a daily buy list (Decide, Pick a trade) is written
+        down with its price, then measured from that session's close after 1 and 3 months against EGX 30. A stock logged in the last
+        30 days isn't logged again.
+        <label class="check inline-check" title="Builds the buy list for the 80 most traded EGX stocks once after every EGX session, while the app is running, so the record doesn't depend on when you look"><input id="pickAuto" type="checkbox" /> Record the EGX most-traded list after every session</label>
+        <span id="pickAutoNote" class="muted"></span></p>
+      <div id="pickLogVerdict" class="verdict-box"></div>
+      <div class="table-wrap">
+        <table id="pickLogTable" class="data" hidden>
+          <thead>
+            <tr>
+              <th>Session</th>
+              <th>Symbol</th>
+              <th>Call</th>
+              <th title="page: from a buy list you opened. auto: from the list built after the session">From</th>
+              <th class="num" title="Close of the session the call was made on">Close</th>
+              <th class="num" title="Return after 21 sessions, and EGX 30's over the same days">1 month</th>
+              <th class="num" title="Return after 63 sessions, and EGX 30's over the same days">3 months</th>
+              <th title="Did the plan's target or stop come first, within 3 months">Plan</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="snapshotsLine" class="hint"></p>
+    </section>
+
+    <h2 class="section-split">The chart outlook <span class="muted small">uses the Weekly / Daily and period choices above</span>
+      <span id="meta" class="muted small"></span></h2>
     <div id="status" class="status inline">Loading…</div>
 
     <section id="report" hidden>

@@ -168,8 +168,11 @@ def overview(df: pd.DataFrame, interval: str, outlook: dict | None, waves: dict 
                    f"which is {ph['slope']}.")
     rsi = _rsi(close)
     if rsi is not None:
-        mood = ("overbought: a pause or pullback is common from here" if rsi >= 70 else "strong momentum" if rsi >= 55
-                else "neutral momentum" if rsi > 45 else "weak momentum" if rsi > 30 else "oversold: a bounce is common from here")
+        # On EGX stocks the Track record found strength carried on and weakness didn't bounce, so the textbook
+        # "overbought: expect a pullback" / "oversold: expect a bounce" readings aren't repeated here.
+        mood = ("very strong momentum (past 70, the textbook overbought line; on EGX stocks such strength tended to carry on)"
+                if rsi >= 70 else "strong momentum" if rsi >= 55 else "neutral momentum" if rsi > 45 else "weak momentum"
+                if rsi > 30 else "oversold (on EGX stocks this tended to be followed by more weakness, not a bounce)")
         now.append(f"RSI {rsi:.0f}: {mood}.")
 
     # --- where it is heading ---

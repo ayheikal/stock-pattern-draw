@@ -46,6 +46,19 @@ def snapshot(profile_path: Path, extra_dir: str = "") -> None:
             _status["error"] = f"Couldn't copy to {extra_dir}: {e.strerror or e}"
 
 
+def mirror(src: Path, rel: str, extra_dir: str) -> None:
+    """Copy one data file that can't be rebuilt (a saved fundamentals copy, the live record of the buy list) to
+    `rel` under the extra backup folder, when one is set. Never raises: the app's own copy is already saved."""
+    if not extra_dir.strip() or not src.exists():
+        return
+    try:
+        dst = Path(extra_dir.strip()).expanduser() / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+    except OSError as e:
+        _status["error"] = f"Couldn't copy {rel} to {extra_dir}: {e.strerror or e}"
+
+
 def listing(profile_path: Path) -> dict:
     d = folder(profile_path)
     files = sorted((p for p in d.glob(f"{PREFIX}*.json") if _NAME.match(p.name)), reverse=True) if d.exists() else []

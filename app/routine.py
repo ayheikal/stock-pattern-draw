@@ -145,7 +145,7 @@ def build(buys: dict, sectors: list[dict] | None = None, timings: dict[str, dict
         "market": g,
         "sectors": sector_view(sectors),
         "shortlist": {"checked": buys["checked"], "counts": buys["counts"], "skipped": buys.get("skipped", []),
-                      "buys": len(buys["results"]), "shown": len(plans)},
+                      "buys": len(buys["results"]), "shown": len(plans), "rankedBy": buys.get("rankedBy")},
         "plans": plans,
         "watch": watch,
         "asOf": buys.get("asOf"),

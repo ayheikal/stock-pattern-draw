@@ -112,6 +112,10 @@ def shortlist(universe: str, halal_only: bool, watch: bool) -> None:
     print(f"SHORTLIST  watchlist {universe}: {b['checked']} stocks checked ({counts}); data as of {day(b.get('asOf'))}")
     if b.get("mood"):
         print(f"  Market mood: {b['mood']['key']}. {b['mood']['text']}")
+    rk = b.get("rankedBy")
+    print(f"  Order: within each call, by {rk['label']} (passed the picks test: {rk['netPct']:+.2f}%/month vs the average stock "
+          "after costs)" if rk else "  Order: by call strength and liquidity only. No ranking score has passed the picks test, "
+          "so the order says nothing about which buy will rise most.")
     if not rows:
         print("  No stock is a Buy right now" + (" (after the halal filter)." if halal_only and b["results"] else "."))
         print("  That is an answer: the routine ends here unless you only want a watch list (--watch).")

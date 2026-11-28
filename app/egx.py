@@ -264,9 +264,9 @@ def conclusion(status: str, tech: dict, events: list[dict]) -> dict:
     notes = []
     rsi = tech["rsi"]
     if rsi is not None and rsi >= RSI_HOT:
-        notes.append(f"Overbought (median RSI {rsi:.0f}): avoid chasing, wait for a pullback.")
+        notes.append(f"Overbought by the textbook (median RSI {rsi:.0f}), though on EGX stocks strength like this tended to carry on.")
     elif rsi is not None and rsi <= RSI_COLD:
-        notes.append(f"Oversold (median RSI {rsi:.0f}): selling may be overdone.")
+        notes.append(f"Oversold (median RSI {rsi:.0f}): on EGX stocks this tended to be followed by more weakness, not a bounce.")
     mine = [e for e in events if e["source"] == "mine"]
     pos, neg = sum(e["impact"] == "positive" for e in mine), sum(e["impact"] == "negative" for e in mine)
     if pos > neg:

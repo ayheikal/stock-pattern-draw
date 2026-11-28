@@ -32,6 +32,11 @@
       const saved = JSON.parse(localStorage.getItem("track") || "{}");
       for (const k of ["universe", "interval", "range"]) if (saved[k]) $(k).value = saved[k];
     } catch (_) {}
+    // a link can pick the watchlist (e.g. /track?universe=egx_top from Pick a trade); it wins over the saved choice
+    const q = new URLSearchParams(location.search);
+    for (const k of ["universe", "interval", "range"]) {
+      if (q.get(k) && [...$(k).options].some((o) => o.value === q.get(k))) $(k).value = q.get(k);
+    }
   }
 
   async function load() {
@@ -254,7 +259,166 @@
       </tr>`).join("");
   }
 
+  // --- Do the picks beat the market? (app/picks.py) ---
+  const PICK_PILL = { works: "useful", faded: "unclear", unproven: "none", hurts: "misleading", few: "few" };
+  const pp = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
+  const tCls = (s) => (s.verdict === "works" ? "up" : s.verdict === "hurts" ? "down" : s.verdict === "faded" ? "unproven" : "");
+
+  async function loadPicks() {
+    clearTimeout(state.picksPoll);
+    const uni = $("universe").value;
+    try {
+      const res = await fetch(`/api/picks/backtest?${new URLSearchParams({ universe: uni })}`);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.detail || `Request failed (${res.status})`);
+      const running = body.status.running;
+      $("picksRun").disabled = running;
+      $("picksRun").textContent = body.result ? "Re-run" : "Run";
+      renderPicks(body.result, body.rankedBy);
+      const st = $("picksStatus");
+      st.classList.remove("error");
+      if (running) {
+        st.hidden = false;
+        st.innerHTML = "Ranking the watchlist month by month over 10 years… a minute or two.";
+        state.picksPoll = setTimeout(loadPicks, 4000);
+      } else if (body.status.error) {
+        st.hidden = false;
+        st.classList.add("error");
+        st.innerHTML = `The last run failed: ${escapeHtml(body.status.error)}`;
+      } else {
+        st.hidden = !!body.result;
+        st.innerHTML = body.result ? "" : "Not tested yet for this watchlist. Press <b>Run</b> (best on <i>EGX: most traded stocks</i>, the list whose verdict can order the buy list).";
+      }
+    } catch (err) {
+      $("picksStatus").hidden = false;
+      $("picksStatus").classList.add("error");
+      $("picksStatus").textContent = err.message;
+    }
+  }
+
+  function renderPicks(r, rankedBy) {
+    $("picksBody").hidden = !r;
+    $("picksMeta").textContent = r ? `${r.symbols} stocks · ${r.months} months from ${r.since} to ${r.to} · about ${r.stocksPerMonth} ranked a month · costs ${r.feePct}% per trade · run ${new Date(r.generatedAt).toLocaleString()}` : "";
+    if (!r) return;
+    const works = r.scores.filter((s) => s.verdict === "works");
+    const best = [...r.scores].filter((s) => s.netPct != null).sort((a, b) => b.netPct - a.netPct)[0];
+    const lead = rankedBy
+      ? `<li class="good"><b>${escapeHtml(rankedBy.label)}</b> passed: the buy list is ordered by it within each call.</li>`
+      : works.length
+        ? `<li class="good"><b>${works.map((s) => escapeHtml(s.label)).join(", ")}</b> passed on this watchlist. Only a pass on <i>EGX: most traded stocks</i> orders the buy list.</li>`
+        : `<li class="flat"><b>No score passed.</b> None picked stocks that beat the average stock by more than luck explains, after costs, lately too. The buy list stays ordered by the strength of the call, which says nothing about which buy will rise most.${best ? ` Closest: ${escapeHtml(best.label)} at ${pp(best.netPct)} a month (luck check ${best.t == null ? "—" : best.t.toFixed(1)}; 2 or more needed).` : ""}</li>`;
+    $("picksVerdict").innerHTML = `<h2>Verdict</h2><ul>${lead}
+      <li class="flat">For scale: the average stock made <b>${pp(r.avgStock.pct)}</b> a month (${r.avgStock.cagr == null ? "—" : `${r.avgStock.cagr > 0 ? "+" : ""}${r.avgStock.cagr}%`} a year) and
+        ${escapeHtml(r.benchmark.label)} <b>${pp(r.bench.pct)}</b> (${r.bench.cagr == null ? "—" : `${r.bench.cagr > 0 ? "+" : ""}${r.bench.cagr}%`} a year)${r.universe.startsWith("egx") ? ", in pounds: much of that is the pound losing value" : ""}.
+        Today's watchlist flatters the average stock too: stocks that faded away aren't in it.</li></ul>`;
+    $("picksTable").querySelector("tbody").innerHTML = r.scores.map((s) => `
+      <tr>
+        <td><b>${escapeHtml(s.label)}</b><div class="plain">${escapeHtml(s.about)}</div></td>
+        <td class="num">${s.months}</td>
+        <td class="num ${cls(s.topPct)}">${pp(s.topPct)}</td>
+        <td class="num ${cls(s.bottomPct)}">${pp(s.bottomPct)}</td>
+        <td class="num ${tCls(s)}"><b>${pp(s.netPct)}</b></td>
+        <td class="num">${s.t == null ? "—" : s.t.toFixed(1)}</td>
+        <td class="num">${s.beatPct == null ? "—" : `${s.beatPct}%`}</td>
+        <td class="num">${s.turnoverPct == null ? "—" : `${s.turnoverPct}%`}</td>
+        <td class="num ${cls(s.top5NetPct)}">${pp(s.top5NetPct)}</td>
+        <td class="num ${cls(s.recent.netPct)}">${pp(s.recent.netPct)}</td>
+        <td><span class="verdict-pill ${PICK_PILL[s.verdict]}">${escapeHtml(s.verdictLabel)}</span><div class="plain">${escapeHtml(s.verdictText)}</div></td>
+      </tr>`).join("");
+    const years = [...new Set(r.scores.flatMap((s) => Object.keys(s.byYear)))].sort();
+    $("picksYears").querySelector("thead").innerHTML = `<tr><th>Rank by</th>${years.map((y) => `<th class="num">${y}</th>`).join("")}</tr>`;
+    $("picksYears").querySelector("tbody").innerHTML = r.scores.map((s) => `<tr><td>${escapeHtml(s.label)}</td>${years.map((y) =>
+      `<td class="num ${cls(s.byYear[y])}">${pp(s.byYear[y])}</td>`).join("")}</tr>`).join("");
+  }
+
+  async function runPicks() {
+    $("picksRun").disabled = true;
+    try {
+      const res = await fetch(`/api/picks/backtest/run?${new URLSearchParams({ universe: $("universe").value })}`, { method: "POST" });
+      if (!res.ok) throw new Error((await res.json()).detail || `Request failed (${res.status})`);
+    } catch (err) {
+      $("picksStatus").hidden = false;
+      $("picksStatus").textContent = err.message;
+    }
+    loadPicks();
+  }
+
+  // --- Live record of the buy list (app/pick_log.py) + fundamentals saved (app/snapshots.py) ---
+  const CALL_PILL = { "strong-buy": "useful", buy: "useful", add: "useful" };
+  const PLAN_PILL = { target: "target", stop: "stop", timeout: "time" };
+  const PLAN_LABEL = { target: "Target first", stop: "Stop first", timeout: "Neither in 3 months" };
+
+  function horizonCell(h) {
+    if (!h) return '<td class="num muted">open</td>';
+    return `<td class="num ${cls(h.retPct)}">${pp(h.retPct)}<span class="vs">${escapeHtml(state.logBench)} ${pp(h.benchPct)}</span></td>`;
+  }
+
+  async function loadPickLog(url = "/api/picks/log", opts) {
+    try {
+      const res = await fetch(url, opts);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || `Request failed (${res.status})`);
+      renderPickLog(d);
+    } catch (err) {
+      $("pickLogVerdict").innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
+    }
+  }
+
+  function renderPickLog(d) {
+    state.logBench = d.benchmark;
+    $("pickAuto").checked = !!d.auto.on;
+    $("pickAutoNote").textContent = d.lastAuto ? `last: after the ${d.lastAuto} session` : "";
+    $("pickLogNote").textContent = d.total ? `${d.total} call${d.total === 1 ? "" : "s"} since ${d.since} · ${d.open} still open` : "";
+    const lines = d.horizons.map((h) => {
+      if (!h.n) return `<li class="flat"><b>After ${h.label}:</b> no call is that old yet.</li>`;
+      const tone = h.netPct == null ? "flat" : h.n < 30 ? "flat" : h.netPct > 0 ? "good" : "bad";
+      return `<li class="${tone}"><b>After ${h.label}</b> (${h.n} call${h.n === 1 ? "" : "s"}): average ${pp(h.retPct)} vs ${escapeHtml(d.benchmark)} ${pp(h.benchPct)}, `
+        + `so <b>${pp(h.excessPct)}</b> ahead, or <b>${pp(h.netPct)}</b> after costs (${d.costPct}% a round trip). Beat ${escapeHtml(d.benchmark)} in ${h.beatPct ?? "—"}% of calls.`
+        + (h.n < 30 ? " <span class=\"muted\">Too few calls to judge yet: 30 or more are needed.</span>" : "") + "</li>";
+    });
+    const p = d.plan;
+    if (p.n) lines.push(`<li class="flat"><b>Plans:</b> target first ${p.targetPct}%, stop first ${p.stopPct}%, neither within 3 months ${p.timeoutPct}% · average ${p.avgR >= 0 ? "+" : ""}${p.avgR.toFixed(2)} R (${p.n} settled).</li>`);
+    $("pickLogVerdict").innerHTML = d.total ? `<ul>${lines.join("")}</ul>` + (d.lastError ? `<p class="muted small">Last problem: ${escapeHtml(d.lastError)}</p>` : "")
+      : `<p class="muted">Nothing logged yet. Calls are written down the next time a daily buy list is built${d.auto.on ? ", or after the next EGX session" : ""}.</p>`;
+    $("pickLogTable").hidden = !d.picks.length;
+    $("pickLogTable").querySelector("tbody").innerHTML = d.picks.map((x) => `
+      <tr data-symbol="${escapeHtml(x.symbol)}">
+        <td>${escapeHtml(x.date)}</td>
+        <td><div class="sym">${escapeHtml(x.symbol)}</div><div class="muted small">${escapeHtml(x.name)}</div></td>
+        <td><span class="verdict-pill ${CALL_PILL[x.call] || "neutral"}">${escapeHtml(x.callLabel)}</span> <span class="muted small">#${x.rank} of ${x.of}</span></td>
+        <td class="muted">${escapeHtml(x.source)}</td>
+        <td class="num">${x.base == null ? "—" : x.base.toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>
+        ${horizonCell(x.results["1m"])}
+        ${horizonCell(x.results["3m"])}
+        <td>${x.plan ? `<span class="verdict-pill ${PLAN_PILL[x.plan.outcome]}">${PLAN_LABEL[x.plan.outcome]}</span>` : x.stop && x.target ? '<span class="muted small">open</span>' : '<span class="muted small">no plan</span>'}</td>
+      </tr>`).join("");
+    const s = d.snapshots;
+    $("snapshotsLine").innerHTML = s.count
+      ? `<b>Fundamentals saved:</b> the EGX company figures were copied after ${s.count} session${s.count === 1 ? "" : "s"} (${escapeHtml(s.first)} to ${escapeHtml(s.last)}, ${s.sizeKB} KB). `
+        + "After about a year there's enough history to test value and profitability the way the scores above are tested. "
+        + "These can't be fetched again: set an extra backup folder in <a href=\"/profile\">My profile → Backup</a> to keep a copy off this computer."
+        + (s.lastError ? ` <span class="muted">Last try failed: ${escapeHtml(s.lastError)}</span>` : "")
+      : "<b>Fundamentals saved:</b> none yet. The EGX company figures are copied after every session while the app is running, so value and profitability can be tested once a year of them has built up."
+        + (s.lastError ? ` <span class="muted">Last try failed: ${escapeHtml(s.lastError)}</span>` : "");
+  }
+
+  $("picksRun").addEventListener("click", runPicks);
+  $("pickLogScore").addEventListener("click", async () => {
+    $("pickLogScore").disabled = true;
+    await loadPickLog("/api/picks/log/score", { method: "POST" });
+    $("pickLogScore").disabled = false;
+  });
+  $("pickAuto").addEventListener("change", async () => {
+    await fetch("/api/picks/log/auto", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: $("pickAuto").checked }) });
+    loadPickLog();
+  });
+  $("pickLogTable").querySelector("tbody").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-symbol]");
+    if (tr) location.href = `/decide?${new URLSearchParams({ symbol: tr.dataset.symbol })}`;
+  });
+
   $("run").addEventListener("click", run);
+  $("universe").addEventListener("change", loadPicks);
   $("universe").addEventListener("change", load);
   $("interval").addEventListener("change", load);
   $("range").addEventListener("change", load);
@@ -280,5 +444,6 @@
     try { localStorage.setItem("theme", root.dataset.theme); } catch (_) {}
   });
 
-  loadUniverses().then(load);
+  loadUniverses().then(() => { load(); loadPicks(); });
+  loadPickLog();
 })();

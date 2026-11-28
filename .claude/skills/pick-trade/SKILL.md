@@ -109,6 +109,8 @@ These are here because the user will act on the answer with real money.
   or dates the script did not print.
 - Say what is not proven: the buy checklist and final decision are discipline, not a tested edge; the app's
   Track record page shows the chart outlook has no reliable edge.
+- Don't present the shortlist's order as "most likely to rise" unless its `Order:` line says a score passed the picks
+  test. Until one does, choosing among Buy calls is about clean plans, reward:risk and liquidity, not expected upside.
 - Data can be stale or late. Print the "last bar" date, and say when the market is closed.
 - Check which source answered. The app reads EGX prices from TradingView (the symbol comes back as `EGX:COMI`) and
   silently falls back to Yahoo (`COMI.CA`) when that fails. Yahoo's history is not always adjusted for splits and
